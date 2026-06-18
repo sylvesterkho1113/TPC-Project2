@@ -1,0 +1,256 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:VehicleEdgeDetection.ViewModels"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d" d:DesignWidth="1100" d:DesignHeight="700"
+        Width="1150" Height="750"
+        x:Class="VehicleEdgeDetection.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Icon="/Assets/avalonia-logo.ico"
+        Title="Parallel Edge Detection Performance System"
+        Background="#121212">
+
+    <Design.DataContext>
+        <vm:MainWindowViewModel/>
+    </Design.DataContext>
+
+    <Grid RowDefinitions="Auto, *">
+        <!-- 1. HEADER SECTION -->
+        <Border Grid.Row="0" Background="#1E1E1E" BorderBrush="#2D2D2D" BorderThickness="0,0,0,1" Padding="20,15">
+            <Grid ColumnDefinitions="*, Auto">
+                <StackPanel Grid.Column="0" Spacing="4">
+                    <TextBlock Text="Vehicle Boundary Detection Parallel Benchmark" 
+                               FontSize="20" FontWeight="SemiBold" Foreground="#F3F4F6"/>
+                    <TextBlock Text="Performance Evaluation of Sequential CPU vs Parallel CPU vs Parallel GPU (ILGPU)" 
+                               FontSize="12" Foreground="#9CA3AF"/>
+                </StackPanel>
+                <Border Grid.Column="1" Background="#262626" BorderBrush="#3B82F6" BorderThickness="1" CornerRadius="6" Padding="10,6" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding DeviceInfo}" FontSize="11" Foreground="#60A5FA" FontWeight="Medium"/>
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- 2. MAIN LAYOUT -->
+        <Grid Grid.Row="1" ColumnDefinitions="330, *">
+            <!-- SIDEBAR CONTROLS (Column 0) -->
+            <Border Grid.Column="0" Background="#181818" BorderBrush="#2D2D2D" BorderThickness="0,0,1,0" Padding="15">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Spacing="16">
+                        <!-- Dataset directories panel -->
+                        <TextBlock Text="DATASET DIRECTORIES" FontSize="11" FontWeight="Bold" Foreground="#9CA3AF" LetterSpacing="1"/>
+                        
+                        <StackPanel Spacing="10">
+                            <!-- Input folder -->
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="Input Image Folder" FontSize="12" Foreground="#D1D5DB"/>
+                                <Grid ColumnDefinitions="*, Auto">
+                                    <TextBox Text="{Binding InputFolder}" Watermark="Browse input directory..." FontSize="12" IsReadOnly="True" Height="32"/>
+                                    <Button Grid.Column="1" Content="..." Command="{Binding BrowseInputFolderCommand}" Height="32" Margin="5,0,0,0" Padding="10,0"/>
+                                </Grid>
+                            </StackPanel>
+
+                            <!-- Output folder -->
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="Output Image Folder (Optional)" FontSize="12" Foreground="#D1D5DB"/>
+                                <Grid ColumnDefinitions="*, Auto">
+                                    <TextBox Text="{Binding OutputFolder}" Watermark="Browse output directory..." FontSize="12" IsReadOnly="True" Height="32"/>
+                                    <Button Grid.Column="1" Content="..." Command="{Binding BrowseOutputFolderCommand}" Height="32" Margin="5,0,0,0" Padding="10,0"/>
+                                </Grid>
+                            </StackPanel>
+                        </StackPanel>
+
+                        <!-- Scanned Images list -->
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="SCANNED TRAFFIC IMAGES" FontSize="11" FontWeight="Bold" Foreground="#9CA3AF" LetterSpacing="1"/>
+                            <Border BorderBrush="#2D2D2D" BorderThickness="1" CornerRadius="4" Background="#1E1E1E">
+                                <ListBox ItemsSource="{Binding LoadedImages}" SelectedItem="{Binding SelectedImageName}" Height="130" FontSize="12" ScrollViewer.VerticalScrollBarVisibility="Auto"/>
+                            </Border>
+                        </StackPanel>
+
+                        <Separator Background="#2D2D2D" Margin="0,5"/>
+
+                        <!-- Algorithm configuration checkboxes -->
+                        <TextBlock Text="SELECT ALGORITHMS" FontSize="11" FontWeight="Bold" Foreground="#9CA3AF" LetterSpacing="1"/>
+                        <Grid ColumnDefinitions="*, *" RowDefinitions="Auto, Auto" Margin="0,2">
+                            <RadioButton Grid.Row="0" Grid.Column="0" Content="Sobel" GroupName="Algorithms" IsChecked="{Binding IsSobelSelected}" FontSize="12"/>
+                            <RadioButton Grid.Row="0" Grid.Column="1" Content="Prewitt" GroupName="Algorithms" IsChecked="{Binding IsPrewittSelected}" FontSize="12"/>
+                            <RadioButton Grid.Row="1" Grid.Column="0" Content="Roberts" GroupName="Algorithms" IsChecked="{Binding IsRobertsSelected}" FontSize="12"/>
+                            <RadioButton Grid.Row="1" Grid.Column="1" Content="Canny" GroupName="Algorithms" IsChecked="{Binding IsCannySelected}" FontSize="12"/>
+                        </Grid>
+
+                        <Separator Background="#2D2D2D" Margin="0,5"/>
+
+                        <!-- Configuration Parameters -->
+                        <TextBlock Text="ALGORITHM PARAMETERS" FontSize="11" FontWeight="Bold" Foreground="#9CA3AF" LetterSpacing="1"/>
+                        
+                        <StackPanel Spacing="10">
+                            <!-- Binarization Threshold (Sobel/Prewitt/Roberts) -->
+                            <StackPanel Spacing="2">
+                                <Grid ColumnDefinitions="*, Auto">
+                                    <TextBlock Text="Gradient Threshold" FontSize="12" Foreground="#D1D5DB"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Threshold, StringFormat='{}{0:0}'}" FontSize="12" Foreground="#60A5FA" FontWeight="SemiBold"/>
+                                </Grid>
+                                <Slider Minimum="10" Maximum="150" Value="{Binding Threshold}"/>
+                            </StackPanel>
+
+                            <!-- Canny specific thresholds -->
+                            <StackPanel Spacing="2" IsEnabled="{Binding IsCannySelected}">
+                                <Grid ColumnDefinitions="*, Auto">
+                                    <TextBlock Text="Canny Low Threshold" FontSize="12" Foreground="#D1D5DB"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding CannyLowThreshold, StringFormat='{}{0:0}'}" FontSize="12" Foreground="#60A5FA" FontWeight="SemiBold"/>
+                                </Grid>
+                                <Slider Minimum="5" Maximum="100" Value="{Binding CannyLowThreshold}"/>
+
+                                <Grid ColumnDefinitions="*, Auto">
+                                    <TextBlock Text="Canny High Threshold" FontSize="12" Foreground="#D1D5DB"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding CannyHighThreshold, StringFormat='{}{0:0}'}" FontSize="12" Foreground="#60A5FA" FontWeight="SemiBold"/>
+                                </Grid>
+                                <Slider Minimum="30" Maximum="200" Value="{Binding CannyHighThreshold}"/>
+
+                                <Grid ColumnDefinitions="*, Auto">
+                                    <TextBlock Text="Gaussian Blur Sigma" FontSize="12" Foreground="#D1D5DB"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding GaussianSigma, StringFormat='{}{0:0.0}'}" FontSize="12" Foreground="#60A5FA" FontWeight="SemiBold"/>
+                                </Grid>
+                                <Slider Minimum="0.5" Maximum="3.0" Value="{Binding GaussianSigma}" TickFrequency="0.1" IsSnapToTickEnabled="True"/>
+                            </StackPanel>
+
+                            <!-- Resizing option -->
+                            <StackPanel Spacing="2">
+                                <CheckBox Content="Resize Image (Downscale)" IsChecked="{Binding ResizeImage}" FontSize="12"/>
+                                <Grid ColumnDefinitions="*, Auto" IsEnabled="{Binding ResizeImage}">
+                                    <TextBlock Text="Max Width (Pixels)" FontSize="11" Foreground="#9CA3AF" VerticalAlignment="Center"/>
+                                    <NumericUpDown Grid.Column="1" Minimum="300" Maximum="2000" Increment="100" Value="{Binding MaxWidth}" Height="28" Width="120" FontSize="11"/>
+                                </Grid>
+                            </StackPanel>
+                        </StackPanel>
+
+                        <!-- Large RUN Button -->
+                        <Button Command="{Binding RunProcessingCommand}" 
+                                HorizontalAlignment="Stretch" 
+                                HorizontalContentAlignment="Center"
+                                VerticalContentAlignment="Center"
+                                Height="40" 
+                                CornerRadius="6"
+                                FontWeight="Bold"
+                                FontSize="13"
+                                Foreground="White"
+                                Margin="0,10,0,0">
+                            <Button.Background>
+                                <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                                    <GradientStop Offset="0.0" Color="#3B82F6"/>
+                                    <GradientStop Offset="1.0" Color="#A78BFA"/>
+                                </LinearGradientBrush>
+                            </Button.Background>
+                            Run Boundary Detection
+                        </Button>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+
+            <!-- PREVIEWS AND METRICS PANEL (Column 1) -->
+            <Grid Grid.Column="1" RowDefinitions="*, 280">
+                <!-- TOP PREVIEW IMAGES (Row 0) -->
+                <Grid Grid.Row="0" ColumnDefinitions="*, *" Margin="15,15,15,5">
+                    <!-- Left card: Original Image -->
+                    <Border Grid.Column="0" Background="#181818" BorderBrush="#2D2D2D" BorderThickness="1" CornerRadius="8" Padding="15" Margin="0,0,8,0">
+                        <Grid RowDefinitions="Auto, *">
+                            <TextBlock Grid.Row="0" Text="Original Traffic Frame (Grayscale / Resized)" FontSize="13" FontWeight="SemiBold" Foreground="#D1D5DB" Margin="0,0,0,10"/>
+                            <Border Grid.Row="1" Background="#0F0F0F" CornerRadius="4" ClipToBounds="True">
+                                <Image Source="{Binding OriginalImage}" Stretch="Uniform" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                            </Border>
+                        </Grid>
+                    </Border>
+
+                    <!-- Right card: Processed Output -->
+                    <Border Grid.Column="1" Background="#181818" BorderBrush="#2D2D2D" BorderThickness="1" CornerRadius="8" Padding="15" Margin="8,0,0,0">
+                        <Grid RowDefinitions="Auto, *">
+                            <TextBlock Grid.Row="0" Text="Processed Vehicle Boundaries (GPU Output)" FontSize="13" FontWeight="SemiBold" Foreground="#D1D5DB" Margin="0,0,0,10"/>
+                            <Border Grid.Row="1" Background="#0F0F0F" CornerRadius="4" ClipToBounds="True">
+                                <Image Source="{Binding ProcessedImage}" Stretch="Uniform" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                            </Border>
+                        </Grid>
+                    </Border>
+                </Grid>
+
+                <!-- BOTTOM STATS / GRIDS (Row 1) -->
+                <Border Grid.Row="1" Background="#181818" BorderBrush="#2D2D2D" BorderThickness="0,1,0,0" Margin="0,5,0,0" Padding="15">
+                    <Grid RowDefinitions="Auto, *">
+                        <!-- Progress Bar & Status Text -->
+                        <Grid Grid.Row="0" ColumnDefinitions="*, Auto" Margin="0,0,0,10" VerticalAlignment="Center">
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                <TextBlock Text="Status:" FontSize="12" Foreground="#9CA3AF"/>
+                                <TextBlock Text="{Binding StatusText}" FontSize="12" Foreground="#60A5FA" FontWeight="SemiBold"/>
+                            </StackPanel>
+                            <ProgressBar Grid.Column="1" Minimum="0" Maximum="100" Value="{Binding ProgressValue}" Width="250" Height="8" CornerRadius="4" Foreground="#3B82F6"/>
+                        </Grid>
+
+                        <!-- TABS FOR ANALYSIS -->
+                        <TabControl Grid.Row="1" Background="Transparent" BorderThickness="0" Padding="0,5,0,0">
+                            <!-- TAB 1: Grid Results -->
+                            <TabItem Header="Performance Table" FontSize="12" Padding="12,6">
+                                <DataGrid ItemsSource="{Binding BenchmarkResults}" AutoGenerateColumns="False" IsReadOnly="True" GridLinesVisibility="All" BorderThickness="1" BorderBrush="#2D2D2D" Background="#121212" CornerRadius="4">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Algorithm" Binding="{Binding AlgorithmName}" Width="110"/>
+                                        <DataGridTextColumn Header="Execution Engine" Binding="{Binding Mode}" Width="160"/>
+                                        <DataGridTextColumn Header="Duration (ms)" Binding="{Binding ElapsedMilliseconds, StringFormat={}{0:F3}}" Width="130"/>
+                                        <DataGridTextColumn Header="Speedup Factor" Binding="{Binding Speedup, StringFormat={}{0:F2}x}" Width="130"/>
+                                        <DataGridTextColumn Header="Width" Binding="{Binding Width}" Width="90"/>
+                                        <DataGridTextColumn Header="Height" Binding="{Binding Height}" Width="90"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </TabItem>
+
+                            <!-- TAB 2: Graphical Speedup Chart -->
+                            <TabItem Header="Speedup Chart" FontSize="12" Padding="12,6">
+                                <Border Background="#121212" BorderBrush="#2D2D2D" BorderThickness="1" CornerRadius="4" Padding="15">
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                        <StackPanel Spacing="8">
+                                            <!-- Speedup bar items -->
+                                            <ItemsControl ItemsSource="{Binding BenchmarkResults}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Grid ColumnDefinitions="120, 150, *, 60" Margin="0,5" VerticalAlignment="Center">
+                                                            <TextBlock Grid.Column="0" Text="{Binding AlgorithmName}" FontSize="12" FontWeight="SemiBold" Foreground="#F3F4F6" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="1" Text="{Binding Mode}" FontSize="11" Foreground="#9CA3AF" VerticalAlignment="Center"/>
+                                                            
+                                                            <!-- Horizontal speedup bar -->
+                                                            <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                                                <Border CornerRadius="3" Height="14" Width="{Binding BarWidth}" Background="{Binding BarColor}" ClipToBounds="True">
+                                                                    <!-- Tooltip showing the exact speedup -->
+                                                                    <ToolTip.Tip>
+                                                                        <TextBlock Text="{Binding Speedup, StringFormat='Speedup: {0:F2}x'}"/>
+                                                                    </ToolTip.Tip>
+                                                                </Border>
+                                                                <TextBlock Text="{Binding ElapsedMilliseconds, StringFormat={}{0:F2} ms}" FontSize="10" Foreground="#6B7280" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                                                            </StackPanel>
+                                                            
+                                                            <!-- Speedup Text multiplier -->
+                                                            <TextBlock Grid.Column="3" Text="{Binding Speedup, StringFormat={}{0:F2}x}" FontSize="12" FontWeight="Bold" Foreground="#3B82F6" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                        </Grid>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                            
+                                            <!-- X-Axis Legend -->
+                                            <Border BorderBrush="#2D2D2D" BorderThickness="0,1,0,0" Margin="0,10,0,0" Padding="0,5,0,0">
+                                                <Grid ColumnDefinitions="120, 150, *">
+                                                    <TextBlock Grid.Column="2" Text="← Higher Speedup (Factor vs Sequential Baseline) is Better" FontSize="10" Foreground="#6B7280" HorizontalAlignment="Left"/>
+                                                </Grid>
+                                            </Border>
+                                        </StackPanel>
+                                    </ScrollViewer>
+                                </Border>
+                            </TabItem>
+
+                            <!-- TAB 3: Execution Log -->
+                            <TabItem Header="Execution Log" FontSize="12" Padding="12,6">
+                                <TextBox Text="{Binding LogContent}" IsReadOnly="True" FontSize="11" FontFamily="Consolas, Courier New, monospace" Background="#121212" BorderThickness="1" BorderBrush="#2D2D2D" CornerRadius="4" TextWrapping="Wrap"/>
+                            </TabItem>
+                        </TabControl>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Grid>
+    </Grid>
+</Window>

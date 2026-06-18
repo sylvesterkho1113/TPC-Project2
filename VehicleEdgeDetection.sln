@@ -1,0 +1,28 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "VehicleEdgeDetection", "VehicleEdgeDetection.csproj", "{DC31FAD5-F33C-4D03-BA94-6E384C0EAB36}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "VehicleEdgeDetection.Tests", "VehicleEdgeDetection.Tests\VehicleEdgeDetection.Tests.csproj", "{F5468E9E-9419-41F1-B44F-FCA1B156200A}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{DC31FAD5-F33C-4D03-BA94-6E384C0EAB36}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{DC31FAD5-F33C-4D03-BA94-6E384C0EAB36}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{DC31FAD5-F33C-4D03-BA94-6E384C0EAB36}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{DC31FAD5-F33C-4D03-BA94-6E384C0EAB36}.Release|Any CPU.Build.0 = Release|Any CPU
+		{F5468E9E-9419-41F1-B44F-FCA1B156200A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F5468E9E-9419-41F1-B44F-FCA1B156200A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F5468E9E-9419-41F1-B44F-FCA1B156200A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F5468E9E-9419-41F1-B44F-FCA1B156200A}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal
