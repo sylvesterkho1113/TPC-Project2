@@ -141,5 +141,40 @@ namespace VehicleEdgeDetection.Tests
             double matchRate = (double)matchingPixels / seqOut.Length;
             Assert.True(matchRate > 0.99, $"GPU output similarity was {matchRate:P2}, expected > 99.0%");
         }
+
+        [Fact]
+        public void TestGenerateSampleImages()
+        {
+            string baseDir = AppContext.BaseDirectory;
+            string? current = baseDir;
+            string sampleDir = System.IO.Path.Combine(baseDir, "SampleImages");
+            while (current != null)
+            {
+                if (System.IO.Directory.GetFiles(current, "*.sln").Length > 0)
+                {
+                    sampleDir = System.IO.Path.Combine(current, "SampleImages");
+                    break;
+                }
+                current = System.IO.Directory.GetParent(current)?.FullName;
+            }
+
+            if (!System.IO.Directory.Exists(sampleDir))
+            {
+                System.IO.Directory.CreateDirectory(sampleDir);
+            }
+
+            string img1 = System.IO.Path.Combine(sampleDir, "traffic_frame_1.png");
+            string img2 = System.IO.Path.Combine(sampleDir, "traffic_frame_2.png");
+            string img3 = System.IO.Path.Combine(sampleDir, "traffic_frame_3.png");
+
+            // Call the static generation method from MainWindowViewModel
+            ViewModels.MainWindowViewModel.GenerateTrafficImage(img1, 800, 600, 1);
+            ViewModels.MainWindowViewModel.GenerateTrafficImage(img2, 800, 600, 2);
+            ViewModels.MainWindowViewModel.GenerateTrafficImage(img3, 1024, 768, 3);
+
+            Assert.True(System.IO.File.Exists(img1));
+            Assert.True(System.IO.File.Exists(img2));
+            Assert.True(System.IO.File.Exists(img3));
+        }
     }
 }

@@ -113,8 +113,21 @@ namespace VehicleEdgeDetection.ViewModels
 
         private void CreateSyntheticDataset()
         {
-            // Create a SampleImages folder in the app execution directory
-            string sampleDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "SampleImages");
+            // Determine project root directory by traversing upwards
+            string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+            string sampleDir = Path.Combine(baseDir, "SampleImages");
+
+            string? current = baseDir;
+            while (current != null)
+            {
+                if (Directory.GetFiles(current, "*.sln").Length > 0)
+                {
+                    sampleDir = Path.Combine(current, "SampleImages");
+                    break;
+                }
+                current = Directory.GetParent(current)?.FullName;
+            }
+
             if (!Directory.Exists(sampleDir))
             {
                 Directory.CreateDirectory(sampleDir);
@@ -141,7 +154,7 @@ namespace VehicleEdgeDetection.ViewModels
             LoadImagesFromFolder();
         }
 
-        private void GenerateTrafficImage(string path, int width, int height, int seed)
+        public static void GenerateTrafficImage(string path, int width, int height, int seed)
         {
             using var image = new Image<Rgb24>(width, height);
             
