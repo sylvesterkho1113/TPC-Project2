@@ -412,7 +412,7 @@ namespace VehicleEdgeDetection.ViewModels
                 return;
             }
 
-            StatusText = "Preparing ILGPU Engine...";
+            StatusText = "Running Batch Processing in Parallel...";
             ProgressValue = 5;
             BenchmarkResults.Clear();
 
@@ -424,10 +424,8 @@ namespace VehicleEdgeDetection.ViewModels
                     var parameters = GetParameters();
 
                     Log($"Device used for Parallel GPU: {gpuEngine.DeviceName}");
-                    Log($"Starting batch processing on {LoadedImages.Count} images...");
+                    Log($"Starting concurrent batch processing on {LoadedImages.Count} images...");
 
-                    var results = new List<BenchmarkResult>();
-                    
                     IEdgeDetector detector;
                     if (IsSobelSelected) detector = new SobelDetector();
                     else if (IsPrewittSelected) detector = new PrewittDetector();
@@ -436,112 +434,141 @@ namespace VehicleEdgeDetection.ViewModels
 
                     Log($"Algorithm: {detector.Name}");
 
-                    double totalSteps = LoadedImages.Count * 3.0;
-                    double currentStep = 0;
+                    var allImageResults = new List<BenchmarkResult>();
+                    object resultsLock = new object();
 
                     byte[]? selectedImageOutput = null;
                     int selectedImageWidth = 0;
                     int selectedImageHeight = 0;
+                    object selectedImageLock = new object();
 
-                    foreach (var imageName in LoadedImages)
+                    int completedImages = 0;
+                    int totalImages = LoadedImages.Count;
+
+                    var batchTimer = System.Diagnostics.Stopwatch.StartNew();
+
+                    Parallel.ForEach(LoadedImages, imageName =>
                     {
-                        string imagePath = Path.Combine(InputFolder, imageName);
-                        var (pixels, width, height) = LoadAndPreprocessImage(imagePath, parameters);
-
-                        Log($"\n--- Processing {imageName} ({width}x{height}) ---");
-
-                        // 1. Sequential CPU
-                        StatusText = $"[{imageName}] Running Sequential...";
-                        var sw = System.Diagnostics.Stopwatch.StartNew();
-                        var seqOut = detector.ProcessSequential(pixels, width, height, parameters);
-                        sw.Stop();
-                        double seqMs = sw.Elapsed.TotalMilliseconds;
-                        results.Add(new BenchmarkResult
+                        try
                         {
-                            AlgorithmName = imageName,
-                            Mode = "Sequential CPU",
-                            ElapsedMilliseconds = seqMs,
-                            Speedup = 1.0,
-                            Width = width,
-                            Height = height
-                        });
-                        currentStep++;
-                        ProgressValue = 5 + (currentStep / totalSteps) * 90;
+                            string imagePath = Path.Combine(InputFolder, imageName);
+                            var (pixels, width, height) = LoadAndPreprocessImage(imagePath, parameters);
 
-                        // 2. Parallel CPU
-                        StatusText = $"[{imageName}] Running Parallel CPU...";
-                        sw.Restart();
-                        var cpuOut = detector.ProcessParallelCPU(pixels, width, height, parameters);
-                        sw.Stop();
-                        double cpuMs = sw.Elapsed.TotalMilliseconds;
-                        results.Add(new BenchmarkResult
-                        {
-                            AlgorithmName = imageName,
-                            Mode = "Parallel CPU",
-                            ElapsedMilliseconds = cpuMs,
-                            Speedup = seqMs / Math.Max(cpuMs, 0.001),
-                            Width = width,
-                            Height = height
-                        });
-                        currentStep++;
-                        ProgressValue = 5 + (currentStep / totalSteps) * 90;
+                            Log($"[Thread {System.Threading.Thread.CurrentThread.ManagedThreadId}] Loaded and preprocessed {imageName} ({width}x{height})");
 
-                        // 3. Parallel GPU (ILGPU)
-                        StatusText = $"[{imageName}] Running Parallel GPU...";
-                        sw.Restart();
-                        var gpuOut = detector.ProcessParallelGPU(gpuEngine, pixels, width, height, parameters);
-                        sw.Stop();
-                        double gpuMs = sw.Elapsed.TotalMilliseconds;
-                        results.Add(new BenchmarkResult
-                        {
-                            AlgorithmName = imageName,
-                            Mode = "Parallel GPU",
-                            ElapsedMilliseconds = gpuMs,
-                            Speedup = seqMs / Math.Max(gpuMs, 0.001),
-                            Width = width,
-                            Height = height
-                        });
-                        currentStep++;
-                        ProgressValue = 5 + (currentStep / totalSteps) * 90;
+                            // 1. Sequential CPU
+                            var sw = System.Diagnostics.Stopwatch.StartNew();
+                            var seqOut = detector.ProcessSequential(pixels, width, height, parameters);
+                            sw.Stop();
+                            double seqMs = sw.Elapsed.TotalMilliseconds;
 
-                        Log($"Speedup CPU: {seqMs / Math.Max(cpuMs, 0.001):F2}x | GPU: {seqMs / Math.Max(gpuMs, 0.001):F2}x");
-                        Log($"Times: Seq={seqMs:F2}ms, CPU={cpuMs:F2}ms, GPU={gpuMs:F2}ms");
+                            // 2. Parallel CPU
+                            sw.Restart();
+                            var cpuOut = detector.ProcessParallelCPU(pixels, width, height, parameters);
+                            sw.Stop();
+                            double cpuMs = sw.Elapsed.TotalMilliseconds;
 
-                        if (imageName == SelectedImageName)
-                        {
-                            selectedImageOutput = gpuOut;
-                            selectedImageWidth = width;
-                            selectedImageHeight = height;
+                            // 3. Parallel GPU (ILGPU)
+                            sw.Restart();
+                            var gpuOut = detector.ProcessParallelGPU(gpuEngine, pixels, width, height, parameters);
+                            sw.Stop();
+                            double gpuMs = sw.Elapsed.TotalMilliseconds;
+
+                            Log($"[Thread {System.Threading.Thread.CurrentThread.ManagedThreadId}] Completed {imageName}: Seq={seqMs:F2}ms, CPU={cpuMs:F2}ms, GPU={gpuMs:F2}ms");
+
+                            lock (resultsLock)
+                            {
+                                allImageResults.Add(new BenchmarkResult { Mode = "Sequential CPU", ElapsedMilliseconds = seqMs });
+                                allImageResults.Add(new BenchmarkResult { Mode = "Parallel CPU", ElapsedMilliseconds = cpuMs });
+                                allImageResults.Add(new BenchmarkResult { Mode = "Parallel GPU", ElapsedMilliseconds = gpuMs });
+                            }
+
+                            if (imageName == SelectedImageName)
+                            {
+                                lock (selectedImageLock)
+                                {
+                                    selectedImageOutput = gpuOut;
+                                    selectedImageWidth = width;
+                                    selectedImageHeight = height;
+                                }
+                            }
+
+                            // Save image to output folder
+                            if (!string.IsNullOrEmpty(OutputFolder) && Directory.Exists(OutputFolder))
+                            {
+                                SaveImageToFolder(gpuOut, width, height, detector.Name, OutputFolder, imageName);
+                            }
+
+                            int done = System.Threading.Interlocked.Increment(ref completedImages);
+                            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                            {
+                                StatusText = $"Processed {done} of {totalImages} images...";
+                                ProgressValue = 5 + ((double)done / totalImages) * 90;
+                            });
                         }
-
-                        // Save image to output folder
-                        if (!string.IsNullOrEmpty(OutputFolder) && Directory.Exists(OutputFolder))
+                        catch (Exception ex)
                         {
-                            SaveImageToFolder(gpuOut, width, height, detector.Name, OutputFolder, imageName);
+                            Log($"Error processing image {imageName}: {ex.Message}");
                         }
-                    }
+                    });
 
-                    // Compute overall averages
-                    var seqAverages = results.Where(r => r.Mode == "Sequential CPU").Average(r => r.ElapsedMilliseconds);
-                    var cpuAverages = results.Where(r => r.Mode == "Parallel CPU").Average(r => r.ElapsedMilliseconds);
-                    var gpuAverages = results.Where(r => r.Mode == "Parallel GPU").Average(r => r.ElapsedMilliseconds);
+                    batchTimer.Stop();
+                    Log($"\nAll {totalImages} images processed. Total batch parallel time: {batchTimer.ElapsedMilliseconds} ms");
+
+                    // Compute overall averages and totals
+                    double seqTotal = allImageResults.Where(r => r.Mode == "Sequential CPU").Sum(r => r.ElapsedMilliseconds);
+                    double cpuTotal = allImageResults.Where(r => r.Mode == "Parallel CPU").Sum(r => r.ElapsedMilliseconds);
+                    double gpuTotal = allImageResults.Where(r => r.Mode == "Parallel GPU").Sum(r => r.ElapsedMilliseconds);
+
+                    double seqAvg = seqTotal / Math.Max(1, totalImages);
+                    double cpuAvg = cpuTotal / Math.Max(1, totalImages);
+                    double gpuAvg = gpuTotal / Math.Max(1, totalImages);
 
                     Log($"\n==========================================");
-                    Log($"BATCH PROCESSING AVERAGES (Across {LoadedImages.Count} frames)");
-                    Log($"Sequential CPU Avg: {seqAverages:F2} ms");
-                    Log($"Parallel CPU Avg:   {cpuAverages:F2} ms (Speedup: {seqAverages / Math.Max(cpuAverages, 0.001):F2}x)");
-                    Log($"Parallel GPU Avg:   {gpuAverages:F2} ms (Speedup: {seqAverages / Math.Max(gpuAverages, 0.001):F2}x)");
+                    Log($"BATCH PROCESSING RESULTS (Across {totalImages} frames)");
+                    Log($"Sequential CPU | Total: {seqTotal:F2} ms | Avg: {seqAvg:F2} ms");
+                    Log($"Parallel CPU   | Total: {cpuTotal:F2} ms | Avg: {cpuAvg:F2} ms (Speedup: {seqTotal / Math.Max(cpuTotal, 0.001):F2}x)");
+                    Log($"Parallel GPU   | Total: {gpuTotal:F2} ms | Avg: {gpuAvg:F2} ms (Speedup: {seqTotal / Math.Max(gpuTotal, 0.001):F2}x)");
                     Log($"==========================================");
 
                     // Update UI properties
                     Avalonia.Threading.Dispatcher.UIThread.Post(() =>
                     {
-                        double maxSpeedup = results.Count > 0 ? results.Max(r => r.Speedup) : 1.0;
-                        foreach (var res in results)
+                        var seqResult = new BenchmarkResult
                         {
-                            res.BarWidth = maxSpeedup > 0 ? Math.Max(10, (res.Speedup / maxSpeedup) * 300) : 10;
-                            BenchmarkResults.Add(res);
-                        }
+                            AlgorithmName = detector.Name,
+                            Mode = "Sequential CPU",
+                            ElapsedMilliseconds = seqTotal,
+                            ImageCount = totalImages,
+                            Speedup = 1.0
+                        };
+
+                        var cpuResult = new BenchmarkResult
+                        {
+                            AlgorithmName = detector.Name,
+                            Mode = "Parallel CPU",
+                            ElapsedMilliseconds = cpuTotal,
+                            ImageCount = totalImages,
+                            Speedup = seqTotal / Math.Max(cpuTotal, 0.001)
+                        };
+
+                        var gpuResult = new BenchmarkResult
+                        {
+                            AlgorithmName = detector.Name,
+                            Mode = "Parallel GPU",
+                            ElapsedMilliseconds = gpuTotal,
+                            ImageCount = totalImages,
+                            Speedup = seqTotal / Math.Max(gpuTotal, 0.001)
+                        };
+
+                        double maxSpeedup = Math.Max(1.0, Math.Max(cpuResult.Speedup, gpuResult.Speedup));
+                        seqResult.BarWidth = (seqResult.Speedup / maxSpeedup) * 300;
+                        cpuResult.BarWidth = (cpuResult.Speedup / maxSpeedup) * 300;
+                        gpuResult.BarWidth = (gpuResult.Speedup / maxSpeedup) * 300;
+
+                        BenchmarkResults.Add(seqResult);
+                        BenchmarkResults.Add(cpuResult);
+                        BenchmarkResults.Add(gpuResult);
 
                         if (selectedImageOutput != null)
                         {
@@ -559,7 +586,7 @@ namespace VehicleEdgeDetection.ViewModels
                     {
                         StatusText = "Error during execution";
                         ProgressValue = 0;
-                        Log($"Critical Error: {ex.Message}");
+                        Log($"Critical Error during batch parallel run: {ex.Message}");
                     });
                 }
             });
@@ -641,8 +668,13 @@ namespace VehicleEdgeDetection.ViewModels
             return (pixels, width, height);
         }
 
-        private Avalonia.Media.Imaging.Bitmap ConvertGrayscaleToBitmap(byte[] pixels, int width, int height)
+        private Avalonia.Media.Imaging.Bitmap? ConvertGrayscaleToBitmap(byte[] pixels, int width, int height)
         {
+            if (Avalonia.Application.Current == null)
+            {
+                return null;
+            }
+
             using var image = new Image<L8>(width, height);
             image.ProcessPixelRows(accessor =>
             {
@@ -693,10 +725,19 @@ namespace VehicleEdgeDetection.ViewModels
             }
         }
 
+        private readonly object _logLock = new object();
+
         private void Log(string message)
         {
             string time = DateTime.Now.ToString("HH:mm:ss.fff");
-            LogContent += $"[{time}] {message}\n";
+            string line = $"[{time}] {message}\n";
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                lock (_logLock)
+                {
+                    LogContent += line;
+                }
+            });
         }
     }
 }

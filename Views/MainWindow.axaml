@@ -193,10 +193,10 @@
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="Algorithm" Binding="{Binding AlgorithmName}" Width="110"/>
                                         <DataGridTextColumn Header="Execution Engine" Binding="{Binding Mode}" Width="160"/>
-                                        <DataGridTextColumn Header="Duration (ms)" Binding="{Binding ElapsedMilliseconds, StringFormat={}{0:F3}}" Width="130"/>
+                                        <DataGridTextColumn Header="Total Duration (ms)" Binding="{Binding ElapsedMilliseconds, StringFormat={}{0:F3}}" Width="150"/>
+                                        <DataGridTextColumn Header="Avg Duration (ms)" Binding="{Binding AverageMilliseconds, StringFormat={}{0:F3}}" Width="140"/>
                                         <DataGridTextColumn Header="Speedup Factor" Binding="{Binding Speedup, StringFormat={}{0:F2}x}" Width="130"/>
-                                        <DataGridTextColumn Header="Width" Binding="{Binding Width}" Width="90"/>
-                                        <DataGridTextColumn Header="Height" Binding="{Binding Height}" Width="90"/>
+                                        <DataGridTextColumn Header="Images" Binding="{Binding ImageCount}" Width="80"/>
                                     </DataGrid.Columns>
                                 </DataGrid>
                             </TabItem>
@@ -219,10 +219,14 @@
                                                                 <Border CornerRadius="3" Height="14" Width="{Binding BarWidth}" Background="{Binding BarColor}" ClipToBounds="True">
                                                                     <!-- Tooltip showing the exact speedup -->
                                                                     <ToolTip.Tip>
-                                                                        <TextBlock Text="{Binding Speedup, StringFormat='Speedup: {0:F2}x'}"/>
+                                                                        <StackPanel Spacing="2" Margin="5">
+                                                                            <TextBlock Text="{Binding ElapsedMilliseconds, StringFormat='Total Duration: {0:F2} ms'}" FontSize="11" Foreground="White"/>
+                                                                            <TextBlock Text="{Binding AverageMilliseconds, StringFormat='Avg per Image: {0:F2} ms'}" FontSize="11" Foreground="White"/>
+                                                                            <TextBlock Text="{Binding Speedup, StringFormat='Speedup Factor: {0:F2}x'}" FontSize="11" FontWeight="Bold" Foreground="#60A5FA"/>
+                                                                        </StackPanel>
                                                                     </ToolTip.Tip>
                                                                 </Border>
-                                                                <TextBlock Text="{Binding ElapsedMilliseconds, StringFormat={}{0:F2} ms}" FontSize="10" Foreground="#6B7280" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                                                                <TextBlock Text="{Binding AverageMilliseconds, StringFormat={}{0:F2} ms/img}" FontSize="10" Foreground="#6B7280" Margin="10,0,0,0" VerticalAlignment="Center"/>
                                                             </StackPanel>
                                                             
                                                             <!-- Speedup Text multiplier -->

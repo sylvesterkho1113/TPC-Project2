@@ -176,5 +176,51 @@ namespace VehicleEdgeDetection.Tests
             Assert.True(System.IO.File.Exists(img2));
             Assert.True(System.IO.File.Exists(img3));
         }
+
+        [Fact]
+        public async Task TestViewModelRunProcessingAsync()
+        {
+            var vm = new ViewModels.MainWindowViewModel();
+
+            // Ensure synthetic images are loaded
+            Assert.True(vm.LoadedImages.Count > 0);
+
+            // Configure parameters
+            vm.IsSobelSelected = true;
+            vm.Threshold = 50.0f;
+            vm.ResizeImage = true;
+            vm.MaxWidth = 300; // Small resolution for fast test execution
+
+            // Run processing task
+            await vm.RunProcessingAsync();
+
+            // Pump the Avalonia UI dispatcher queue to execute posted UI thread actions
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+            // Verify exactly 3 grouped engine results are produced
+            Assert.Equal(3, vm.BenchmarkResults.Count);
+
+            var seqRes = System.Linq.Enumerable.FirstOrDefault(vm.BenchmarkResults, r => r.Mode == "Sequential CPU");
+            var cpuRes = System.Linq.Enumerable.FirstOrDefault(vm.BenchmarkResults, r => r.Mode == "Parallel CPU");
+            var gpuRes = System.Linq.Enumerable.FirstOrDefault(vm.BenchmarkResults, r => r.Mode == "Parallel GPU");
+
+            Assert.NotNull(seqRes);
+            Assert.NotNull(cpuRes);
+            Assert.NotNull(gpuRes);
+
+            // Assert correct image counts
+            Assert.Equal(vm.LoadedImages.Count, seqRes.ImageCount);
+            Assert.Equal(vm.LoadedImages.Count, cpuRes.ImageCount);
+            Assert.Equal(vm.LoadedImages.Count, gpuRes.ImageCount);
+
+            // Assert positive durations and speedup rates
+            Assert.True(seqRes.ElapsedMilliseconds > 0);
+            Assert.True(cpuRes.ElapsedMilliseconds > 0);
+            Assert.True(gpuRes.ElapsedMilliseconds > 0);
+
+            Assert.Equal(1.0, seqRes.Speedup);
+            Assert.True(cpuRes.Speedup > 0);
+            Assert.True(gpuRes.Speedup > 0);
+        }
     }
 }
