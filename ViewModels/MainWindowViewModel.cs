@@ -267,6 +267,7 @@ namespace VehicleEdgeDetection.ViewModels
             if (string.IsNullOrEmpty(value) || string.IsNullOrEmpty(InputFolder))
             {
                 OriginalImage = null;
+                ProcessedImage = null;
                 return;
             }
 
@@ -276,12 +277,45 @@ namespace VehicleEdgeDetection.ViewModels
                 var parameters = GetParameters();
                 var (pixels, width, height) = LoadAndPreprocessImage(fullPath, parameters);
                 OriginalImage = ConvertGrayscaleToBitmap(pixels, width, height);
-                ProcessedImage = null; // Reset processed preview until next run
-                Log($"Loaded and preprocessed image: {value} ({width}x{height})");
+                
+                // Attempt to load the processed output if it exists
+                string algName = "Canny";
+                if (IsSobelSelected) algName = "Sobel";
+                else if (IsPrewittSelected) algName = "Prewitt";
+                else if (IsRobertsSelected) algName = "Roberts";
+
+                string cleanName = Path.GetFileNameWithoutExtension(value);
+                string ext = Path.GetExtension(value);
+                string outputFilename = $"{cleanName}_{algName.ToLower()}{ext}";
+                string outputPath = Path.Combine(OutputFolder, outputFilename);
+
+                if (!string.IsNullOrEmpty(OutputFolder) && Directory.Exists(OutputFolder) && File.Exists(outputPath))
+                {
+                    using var outImage = Image.Load<L8>(outputPath);
+                    byte[] outPixels = new byte[outImage.Width * outImage.Height];
+                    outImage.ProcessPixelRows(accessor =>
+                    {
+                        for (int y = 0; y < accessor.Height; y++)
+                        {
+                            var row = accessor.GetRowSpan(y);
+                            for (int x = 0; x < accessor.Width; x++)
+                            {
+                                outPixels[y * outImage.Width + x] = row[x].PackedValue;
+                            }
+                        }
+                    });
+                    ProcessedImage = ConvertGrayscaleToBitmap(outPixels, outImage.Width, outImage.Height);
+                }
+                else
+                {
+                    ProcessedImage = null;
+                }
+
+                Log($"Loaded previews for image: {value} ({width}x{height})");
             }
             catch (Exception ex)
             {
-                Log($"Error loading image preview: {ex.Message}");
+                Log($"Error loading image previews: {ex.Message}");
             }
         }
 
@@ -366,20 +400,20 @@ namespace VehicleEdgeDetection.ViewModels
         [RelayCommand]
         public async Task RunProcessingAsync()
         {
-            if (string.IsNullOrEmpty(InputFolder) || string.IsNullOrEmpty(SelectedImageName))
+            if (string.IsNullOrEmpty(InputFolder) || LoadedImages.Count == 0)
             {
-                Log("Warning: Select both an input folder and an image file.");
+                Log("Warning: Input folder is empty or not selected.");
                 return;
             }
 
             if (!IsSobelSelected && !IsPrewittSelected && !IsRobertsSelected && !IsCannySelected)
             {
-                Log("Warning: Select at least one edge detection algorithm.");
+                Log("Warning: Select an edge detection algorithm.");
                 return;
             }
 
             StatusText = "Preparing ILGPU Engine...";
-            ProgressValue = 10;
+            ProgressValue = 5;
             BenchmarkResults.Clear();
 
             await Task.Run(() =>
@@ -387,96 +421,117 @@ namespace VehicleEdgeDetection.ViewModels
                 try
                 {
                     using var gpuEngine = new ILGPUEngine();
-                    string imagePath = Path.Combine(InputFolder, SelectedImageName);
                     var parameters = GetParameters();
 
                     Log($"Device used for Parallel GPU: {gpuEngine.DeviceName}");
-                    Log($"Loading and processing: {SelectedImageName}");
-
-                    // Load preprocessed grayscale pixels
-                    var (pixels, width, height) = LoadAndPreprocessImage(imagePath, parameters);
-
-                    var detectors = new List<IEdgeDetector>();
-                    if (IsSobelSelected) detectors.Add(new SobelDetector());
-                    if (IsPrewittSelected) detectors.Add(new PrewittDetector());
-                    if (IsRobertsSelected) detectors.Add(new RobertsDetector());
-                    if (IsCannySelected) detectors.Add(new CannyDetector());
+                    Log($"Starting batch processing on {LoadedImages.Count} images...");
 
                     var results = new List<BenchmarkResult>();
-                    byte[]? lastOutput = null;
+                    
+                    IEdgeDetector detector;
+                    if (IsSobelSelected) detector = new SobelDetector();
+                    else if (IsPrewittSelected) detector = new PrewittDetector();
+                    else if (IsRobertsSelected) detector = new RobertsDetector();
+                    else detector = new CannyDetector();
 
-                    double step = 80.0 / (detectors.Count * 3);
-                    double currentProgress = 10;
+                    Log($"Algorithm: {detector.Name}");
 
-                    foreach (var detector in detectors)
+                    double totalSteps = LoadedImages.Count * 3.0;
+                    double currentStep = 0;
+
+                    byte[]? selectedImageOutput = null;
+                    int selectedImageWidth = 0;
+                    int selectedImageHeight = 0;
+
+                    foreach (var imageName in LoadedImages)
                     {
-                        Log($"\n--- Benchmarking {detector.Name} ({width}x{height}) ---");
+                        string imagePath = Path.Combine(InputFolder, imageName);
+                        var (pixels, width, height) = LoadAndPreprocessImage(imagePath, parameters);
+
+                        Log($"\n--- Processing {imageName} ({width}x{height}) ---");
 
                         // 1. Sequential CPU
-                        StatusText = $"Running {detector.Name} (Sequential)...";
+                        StatusText = $"[{imageName}] Running Sequential...";
                         var sw = System.Diagnostics.Stopwatch.StartNew();
                         var seqOut = detector.ProcessSequential(pixels, width, height, parameters);
                         sw.Stop();
                         double seqMs = sw.Elapsed.TotalMilliseconds;
                         results.Add(new BenchmarkResult
                         {
-                            AlgorithmName = detector.Name,
+                            AlgorithmName = imageName,
                             Mode = "Sequential CPU",
                             ElapsedMilliseconds = seqMs,
                             Speedup = 1.0,
                             Width = width,
                             Height = height
                         });
-                        currentProgress += step;
-                        ProgressValue = currentProgress;
+                        currentStep++;
+                        ProgressValue = 5 + (currentStep / totalSteps) * 90;
 
                         // 2. Parallel CPU
-                        StatusText = $"Running {detector.Name} (Parallel CPU)...";
+                        StatusText = $"[{imageName}] Running Parallel CPU...";
                         sw.Restart();
                         var cpuOut = detector.ProcessParallelCPU(pixels, width, height, parameters);
                         sw.Stop();
                         double cpuMs = sw.Elapsed.TotalMilliseconds;
                         results.Add(new BenchmarkResult
                         {
-                            AlgorithmName = detector.Name,
+                            AlgorithmName = imageName,
                             Mode = "Parallel CPU",
                             ElapsedMilliseconds = cpuMs,
                             Speedup = seqMs / Math.Max(cpuMs, 0.001),
                             Width = width,
                             Height = height
                         });
-                        currentProgress += step;
-                        ProgressValue = currentProgress;
+                        currentStep++;
+                        ProgressValue = 5 + (currentStep / totalSteps) * 90;
 
                         // 3. Parallel GPU (ILGPU)
-                        StatusText = $"Running {detector.Name} (Parallel GPU)...";
+                        StatusText = $"[{imageName}] Running Parallel GPU...";
                         sw.Restart();
                         var gpuOut = detector.ProcessParallelGPU(gpuEngine, pixels, width, height, parameters);
                         sw.Stop();
                         double gpuMs = sw.Elapsed.TotalMilliseconds;
                         results.Add(new BenchmarkResult
                         {
-                            AlgorithmName = detector.Name,
+                            AlgorithmName = imageName,
                             Mode = "Parallel GPU",
                             ElapsedMilliseconds = gpuMs,
                             Speedup = seqMs / Math.Max(gpuMs, 0.001),
                             Width = width,
                             Height = height
                         });
-                        currentProgress += step;
-                        ProgressValue = currentProgress;
+                        currentStep++;
+                        ProgressValue = 5 + (currentStep / totalSteps) * 90;
 
                         Log($"Speedup CPU: {seqMs / Math.Max(cpuMs, 0.001):F2}x | GPU: {seqMs / Math.Max(gpuMs, 0.001):F2}x");
                         Log($"Times: Seq={seqMs:F2}ms, CPU={cpuMs:F2}ms, GPU={gpuMs:F2}ms");
 
-                        lastOutput = gpuOut;
+                        if (imageName == SelectedImageName)
+                        {
+                            selectedImageOutput = gpuOut;
+                            selectedImageWidth = width;
+                            selectedImageHeight = height;
+                        }
 
                         // Save image to output folder
                         if (!string.IsNullOrEmpty(OutputFolder) && Directory.Exists(OutputFolder))
                         {
-                            SaveImageToFolder(gpuOut, width, height, detector.Name, OutputFolder, SelectedImageName);
+                            SaveImageToFolder(gpuOut, width, height, detector.Name, OutputFolder, imageName);
                         }
                     }
+
+                    // Compute overall averages
+                    var seqAverages = results.Where(r => r.Mode == "Sequential CPU").Average(r => r.ElapsedMilliseconds);
+                    var cpuAverages = results.Where(r => r.Mode == "Parallel CPU").Average(r => r.ElapsedMilliseconds);
+                    var gpuAverages = results.Where(r => r.Mode == "Parallel GPU").Average(r => r.ElapsedMilliseconds);
+
+                    Log($"\n==========================================");
+                    Log($"BATCH PROCESSING AVERAGES (Across {LoadedImages.Count} frames)");
+                    Log($"Sequential CPU Avg: {seqAverages:F2} ms");
+                    Log($"Parallel CPU Avg:   {cpuAverages:F2} ms (Speedup: {seqAverages / Math.Max(cpuAverages, 0.001):F2}x)");
+                    Log($"Parallel GPU Avg:   {gpuAverages:F2} ms (Speedup: {seqAverages / Math.Max(gpuAverages, 0.001):F2}x)");
+                    Log($"==========================================");
 
                     // Update UI properties
                     Avalonia.Threading.Dispatcher.UIThread.Post(() =>
@@ -484,17 +539,16 @@ namespace VehicleEdgeDetection.ViewModels
                         double maxSpeedup = results.Count > 0 ? results.Max(r => r.Speedup) : 1.0;
                         foreach (var res in results)
                         {
-                            // Scale so that maximum speedup bar width is 300px, minimum is 10px
                             res.BarWidth = maxSpeedup > 0 ? Math.Max(10, (res.Speedup / maxSpeedup) * 300) : 10;
                             BenchmarkResults.Add(res);
                         }
 
-                        if (lastOutput != null)
+                        if (selectedImageOutput != null)
                         {
-                            ProcessedImage = ConvertGrayscaleToBitmap(lastOutput, width, height);
+                            ProcessedImage = ConvertGrayscaleToBitmap(selectedImageOutput, selectedImageWidth, selectedImageHeight);
                         }
 
-                        StatusText = "Execution Complete";
+                        StatusText = "Batch Execution Complete";
                         ProgressValue = 100;
                         Log("\nAll benchmarks and edge detection routines finished successfully.");
                     });
