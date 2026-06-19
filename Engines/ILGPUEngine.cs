@@ -12,44 +12,112 @@ namespace VehicleEdgeDetection.Engines
         public string DeviceName { get; } = string.Empty;
         public bool IsHardwareGPU { get; }
 
-        public ILGPUEngine()
+        public ILGPUEngine(int? deviceIndex = null)
         {
-            // Configure ILGPU context with standard defaults
-            Context = Context.CreateDefault();
+            // Configure ILGPU context with standard defaults and enable algorithms
+            Context = Context.Create(builder => builder.Default().EnableAlgorithms());
 
             Accelerator? selectedAccelerator = null;
 
-            // Attempt to find OpenCL GPU Device
-            foreach (var device in Context.Devices)
+            // If a specific device index was requested, try to use it first
+            if (deviceIndex.HasValue && deviceIndex.Value >= 0 && deviceIndex.Value < Context.Devices.Length)
             {
-                if (device.AcceleratorType == AcceleratorType.OpenCL)
+                var device = Context.Devices[deviceIndex.Value];
+                try
                 {
+                    var acc = device.CreateAccelerator(Context);
                     try
                     {
-                        var acc = device.CreateAccelerator(Context);
-                        try
-                        {
-                            // Verify that the OpenCL compiler works by compiling a dummy kernel.
-                            // On some integrated GPUs (e.g. Intel Iris Xe), the compiler may fail.
-                            var testKernel = acc.LoadAutoGroupedStreamKernel<
-                                Index1D,
-                                ArrayView1D<byte, Stride1D.Dense>,
-                                ArrayView1D<byte, Stride1D.Dense>,
-                                int, int, float, bool>(TestDummyKernel);
-                            selectedAccelerator = acc;
-                            DeviceName = $"GPU (OpenCL: {device.Name})";
-                            IsHardwareGPU = true;
-                            break;
-                        }
-                        catch
-                        {
-                            acc.Dispose();
-                            throw;
-                        }
+                        // Verify that the compiler works by compiling a dummy kernel.
+                        var testKernel = acc.LoadAutoGroupedStreamKernel<
+                            Index1D,
+                            ArrayView1D<byte, Stride1D.Dense>,
+                            ArrayView1D<byte, Stride1D.Dense>,
+                            int, int, float, bool>(TestDummyKernel);
+                        selectedAccelerator = acc;
+                        DeviceName = $"{device.Name} ({device.AcceleratorType})";
+                        IsHardwareGPU = device.AcceleratorType == AcceleratorType.Cuda || device.AcceleratorType == AcceleratorType.OpenCL;
                     }
                     catch
                     {
-                        // Ignore and try next device if OpenCL creation or compilation fails
+                        acc.Dispose();
+                        throw;
+                    }
+                }
+                catch
+                {
+                    // Fall back to default selection if requested device fails compilation check
+                }
+            }
+
+            // Fallback: 1. Attempt to find CUDA GPU Device
+            if (selectedAccelerator == null)
+            {
+                foreach (var device in Context.Devices)
+                {
+                    if (device.AcceleratorType == AcceleratorType.Cuda)
+                    {
+                        try
+                        {
+                            var acc = device.CreateAccelerator(Context);
+                            try
+                            {
+                                var testKernel = acc.LoadAutoGroupedStreamKernel<
+                                    Index1D,
+                                    ArrayView1D<byte, Stride1D.Dense>,
+                                    ArrayView1D<byte, Stride1D.Dense>,
+                                    int, int, float, bool>(TestDummyKernel);
+                                selectedAccelerator = acc;
+                                DeviceName = $"GPU (CUDA: {device.Name})";
+                                IsHardwareGPU = true;
+                                break;
+                            }
+                            catch
+                            {
+                                acc.Dispose();
+                                throw;
+                            }
+                        }
+                        catch
+                        {
+                            // Ignore and try next device if CUDA creation or compilation fails
+                        }
+                    }
+                }
+            }
+
+            // Fallback: 2. Attempt to find OpenCL GPU Device
+            if (selectedAccelerator == null)
+            {
+                foreach (var device in Context.Devices)
+                {
+                    if (device.AcceleratorType == AcceleratorType.OpenCL)
+                    {
+                        try
+                        {
+                            var acc = device.CreateAccelerator(Context);
+                            try
+                            {
+                                var testKernel = acc.LoadAutoGroupedStreamKernel<
+                                    Index1D,
+                                    ArrayView1D<byte, Stride1D.Dense>,
+                                    ArrayView1D<byte, Stride1D.Dense>,
+                                    int, int, float, bool>(TestDummyKernel);
+                                selectedAccelerator = acc;
+                                DeviceName = $"GPU (OpenCL: {device.Name})";
+                                IsHardwareGPU = true;
+                                break;
+                            }
+                            catch
+                            {
+                                acc.Dispose();
+                                throw;
+                            }
+                        }
+                        catch
+                        {
+                            // Ignore and try next device if OpenCL creation or compilation fails
+                        }
                     }
                 }
             }

@@ -25,9 +25,24 @@
                     <TextBlock Text="Performance Evaluation of Sequential CPU vs Parallel CPU vs Parallel GPU (ILGPU)" 
                                FontSize="12" Foreground="#9CA3AF"/>
                 </StackPanel>
-                <Border Grid.Column="1" Background="#262626" BorderBrush="#3B82F6" BorderThickness="1" CornerRadius="6" Padding="10,6" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding DeviceInfo}" FontSize="11" Foreground="#60A5FA" FontWeight="Medium"/>
-                </Border>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                    <TextBlock Text="Target GPU/Device:" FontSize="12" Foreground="#9CA3AF" VerticalAlignment="Center"/>
+                    <ComboBox ItemsSource="{Binding AvailableDevices}"
+                              SelectedItem="{Binding SelectedDevice}"
+                              Width="320"
+                              Height="32"
+                              Background="#262626"
+                              BorderBrush="#2D2D2D"
+                              BorderThickness="1"
+                              CornerRadius="6"
+                              FontSize="12">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ILGPUDeviceItem">
+                                <TextBlock Text="{Binding DisplayName}" FontSize="12"/>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                </StackPanel>
             </Grid>
         </Border>
 

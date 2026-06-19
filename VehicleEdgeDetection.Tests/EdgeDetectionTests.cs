@@ -1,5 +1,7 @@
 using System;
 using Xunit;
+using ILGPU;
+using ILGPU.Algorithms;
 using VehicleEdgeDetection.Algorithms;
 using VehicleEdgeDetection.Models;
 using VehicleEdgeDetection.Engines;
@@ -221,6 +223,22 @@ namespace VehicleEdgeDetection.Tests
             Assert.Equal(1.0, seqRes.Speedup);
             Assert.True(cpuRes.Speedup > 0);
             Assert.True(gpuRes.Speedup > 0);
+        }
+
+        [Fact]
+        public void TestILGPUDeviceSelection()
+        {
+            using var context = ILGPU.Context.Create(builder => builder.Default().EnableAlgorithms());
+            int deviceCount = context.Devices.Length;
+            Assert.True(deviceCount > 0);
+
+            // Verify that we can instantiate the engine for each available index
+            for (int i = 0; i < deviceCount; i++)
+            {
+                using var engine = new ILGPUEngine(i);
+                Assert.NotNull(engine.Accelerator);
+                Assert.False(string.IsNullOrEmpty(engine.DeviceName));
+            }
         }
     }
 }

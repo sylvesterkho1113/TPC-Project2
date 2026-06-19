@@ -60,6 +60,12 @@ namespace VehicleEdgeDetection.ViewModels
         private string _deviceInfo = "Scanning devices...";
 
         [ObservableProperty]
+        private ObservableCollection<ILGPUDeviceItem> _availableDevices = new();
+
+        [ObservableProperty]
+        private ILGPUDeviceItem? _selectedDevice;
+
+        [ObservableProperty]
         private string _statusText = "Idle";
 
         [ObservableProperty]
@@ -90,12 +96,45 @@ namespace VehicleEdgeDetection.ViewModels
             {
                 try
                 {
-                    using var engine = new ILGPUEngine();
-                    DeviceInfo = $"Active Device: {engine.DeviceName}";
+                    using var context = ILGPU.Context.CreateDefault();
+                    var tempDevices = new List<ILGPUDeviceItem>();
+                    int idx = 0;
+                    foreach (var device in context.Devices)
+                    {
+                        tempDevices.Add(new ILGPUDeviceItem
+                        {
+                            Index = idx,
+                            Name = device.Name,
+                            Type = device.AcceleratorType.ToString()
+                        });
+                        idx++;
+                    }
+
+                    Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                    {
+                        AvailableDevices.Clear();
+                        foreach (var d in tempDevices)
+                        {
+                            AvailableDevices.Add(d);
+                        }
+
+                        // Default select GPU1 (index 1) if available, else first device
+                        if (AvailableDevices.Count > 1)
+                        {
+                            SelectedDevice = AvailableDevices[1];
+                        }
+                        else if (AvailableDevices.Count > 0)
+                        {
+                            SelectedDevice = AvailableDevices[0];
+                        }
+                    });
                 }
                 catch (Exception ex)
                 {
-                    DeviceInfo = $"Device Scan Error: {ex.Message}";
+                    Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                    {
+                        DeviceInfo = $"Device Scan Error: {ex.Message}";
+                    });
                 }
             });
 
@@ -420,7 +459,7 @@ namespace VehicleEdgeDetection.ViewModels
             {
                 try
                 {
-                    using var gpuEngine = new ILGPUEngine();
+                    using var gpuEngine = new ILGPUEngine(SelectedDevice?.Index);
                     var parameters = GetParameters();
 
                     Log($"Device used for Parallel GPU: {gpuEngine.DeviceName}");
@@ -739,5 +778,22 @@ namespace VehicleEdgeDetection.ViewModels
                 }
             });
         }
+
+        partial void OnSelectedDeviceChanged(ILGPUDeviceItem? value)
+        {
+            if (value != null)
+            {
+                DeviceInfo = $"Active Device: {value.Name} ({value.Type})";
+                Log($"Active processing device changed to: {value.DisplayName}");
+            }
+        }
+    }
+
+    public class ILGPUDeviceItem
+    {
+        public int Index { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public string Type { get; set; } = string.Empty;
+        public string DisplayName => $"[{Index}] {Name} ({Type})";
     }
 }
